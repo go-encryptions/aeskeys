@@ -125,6 +125,20 @@ func TestKeySize(t *testing.T) {
 	}
 }
 
+// TestReuse: nothing of a longer key is left behind a shorter one's schedule.
+func TestReuse(t *testing.T) {
+	for _, f := range []func(*[MaxSize]byte, []byte) int{Expand, ExpandDecrypt} {
+		var out [MaxSize]byte
+		for i := range out {
+			out[i] = 0xaa
+		}
+		rounds := f(&out, make([]byte, 16))
+		if tail := out[16*(rounds+1):]; !bytes.Equal(tail, make([]byte, len(tail))) {
+			t.Errorf("bytes past the schedule: %x", tail)
+		}
+	}
+}
+
 // The reference rounds below are a variable-time AES used as an oracle for the
 // two schedules. The state is in byte order, as the instructions see it.
 
@@ -175,6 +189,16 @@ func refCrypt(sched []byte, rounds int, in []byte, sub *[256]byte, dir int, m [4
 func FuzzExpand(f *testing.F) {
 	for _, n := range []int{16, 24, 32} {
 		f.Add(bytes.Repeat([]byte{byte(n)}, n), []byte("0123456789abcdef"))
+	}
+	// The FIPS 197 appendix A keys. InvMixColumns leaves a column of equal
+	// bytes unchanged, so the repeated-byte keys above cannot tell which round
+	// keys of the decryption schedule went through it; these can.
+	for _, k := range []string{
+		"2b7e151628aed2a6abf7158809cf4f3c",
+		"8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
+		"603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+	} {
+		f.Add(unhex(f, k), []byte("0123456789abcdef"))
 	}
 	sub := refSbox()
 	var inv [256]byte

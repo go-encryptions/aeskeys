@@ -28,8 +28,8 @@ const MaxSize = 16 * (14 + 1)
 var powx = [10]byte{0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36}
 
 // Expand writes the encryption schedule of key (FIPS 197 section 5.2) to the
-// start of dst and returns the round count. key must be 16, 24 or 32 bytes;
-// any other length panics with a crypto/aes.KeySizeError.
+// start of dst, zeroes the rest of dst and returns the round count. key must be
+// 16, 24 or 32 bytes; any other length panics with a crypto/aes.KeySizeError.
 func Expand(dst *[MaxSize]byte, key []byte) (rounds int) {
 	switch len(key) {
 	case 16, 24, 32:
@@ -55,18 +55,20 @@ func Expand(dst *[MaxSize]byte, key []byte) (rounds int) {
 	for j := range n {
 		binary.BigEndian.PutUint32(dst[4*j:], w[j])
 	}
+	clear(dst[4*n:])
 	clear(w[:])
 	return rounds
 }
 
-// ExpandDecrypt writes the decryption schedule of key to the start of dst and
-// returns the round count. It is the schedule of the equivalent inverse cipher
+// ExpandDecrypt writes the decryption schedule of key to the start of dst,
+// zeroes the rest of dst and returns the round count. It is the schedule of the equivalent inverse cipher
 // (FIPS 197 section 5.3.5): the encryption round keys in reverse order, with
 // InvMixColumns applied to all but the first and the last, which is what AESD
 // and AESDEC consume. key is as for Expand.
 func ExpandDecrypt(dst *[MaxSize]byte, key []byte) (rounds int) {
 	var enc [MaxSize]byte
 	rounds = Expand(&enc, key)
+	clear(dst[16*(rounds+1):])
 	for i := range rounds + 1 {
 		rk := dst[16*i : 16*i+16]
 		copy(rk, enc[16*(rounds-i):])
